@@ -84,6 +84,16 @@ export async function getAuthUrl(): Promise<string> {
   return `${base}/auth/google`
 }
 
+export interface GmailStatus {
+  connected: boolean
+  email: string | null
+}
+
+export async function getGmailStatus(): Promise<GmailStatus> {
+  const { data } = await api.get<GmailStatus>('/auth/google/status')
+  return data
+}
+
 export async function registerWatch(): Promise<{ history_id: string | null; expiration: string | null }> {
   const { data } = await api.post('/gmail/watch')
   return data

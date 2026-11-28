@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   BellRing,
   Check,
@@ -7,7 +7,13 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
-import { getAuthUrl, registerWatch, triggerFullSync } from '../services/api'
+import {
+  getAuthUrl,
+  getGmailStatus,
+  registerWatch,
+  triggerFullSync,
+  type GmailStatus,
+} from '../services/api'
 
 type Action = 'auth' | 'watch' | 'sync'
 type Message = { type: 'success' | 'error'; text: string }
@@ -48,9 +54,27 @@ function Notice({ message }: { message: Message }) {
 export default function SettingsPage() {
   const [section, setSection] = useState<SectionId>('gmail')
   const [loading, setLoading] = useState<Action | null>(null)
+  const [gmailStatus, setGmailStatus] = useState<GmailStatus | null>(null)
+  const [gmailStatusError, setGmailStatusError] = useState<string | null>(null)
   const [gmailError, setGmailError] = useState<string | null>(null)
   const [watchMessage, setWatchMessage] = useState<Message | null>(null)
   const [syncMessage, setSyncMessage] = useState<Message | null>(null)
+
+  useEffect(() => {
+    let active = true
+
+    getGmailStatus()
+      .then((status) => {
+        if (active) setGmailStatus(status)
+      })
+      .catch((error) => {
+        if (active) setGmailStatusError(errorMessage(error))
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const connectGmail = async () => {
     setLoading('auth')
@@ -143,24 +167,45 @@ export default function SettingsPage() {
                   inbox. Do this once.
                 </span>
               </div>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={connectGmail}
-                disabled={busy}
-                aria-busy={loading === 'auth'}
-              >
-                {loading === 'auth' ? (
-                  <>
-                    <span className="spinner sm" /> Connecting
-                  </>
-                ) : (
-                  <>
-                    <Mail size={15} aria-hidden /> Connect Gmail
-                  </>
-                )}
-              </button>
+              {gmailStatus === null && !gmailStatusError ? (
+                <span className="setting-status" role="status">
+                  <span className="spinner sm" /> Checking connection
+                </span>
+              ) : gmailStatus?.connected ? (
+                <div className="gmail-connected" role="status">
+                  <span className="gmail-connected-icon" aria-hidden>
+                    <Check size={15} />
+                  </span>
+                  <span className="gmail-connected-copy">
+                    <span className="setting-title">Gmail connected</span>
+                    <span className="setting-desc">
+                      {gmailStatus.email ?? 'Gmail account connected'}
+                    </span>
+                  </span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={connectGmail}
+                  disabled={busy}
+                  aria-busy={loading === 'auth'}
+                >
+                  {loading === 'auth' ? (
+                    <>
+                      <span className="spinner sm" /> Connecting
+                    </>
+                  ) : (
+                    <>
+                      <Mail size={15} aria-hidden /> Connect Gmail
+                    </>
+                  )}
+                </button>
+              )}
             </div>
+            {gmailStatusError && (
+              <Notice message={{ type: 'error', text: gmailStatusError }} />
+            )}
             {gmailError && <Notice message={{ type: 'error', text: gmailError }} />}
           </>
         )}

@@ -18,7 +18,7 @@ from sqlmodel import Session, select
 from app.api.applications import router as applications_router
 from app.db import database
 from app.db.database import create_db_and_tables, get_session
-from app.db.models import Email
+from app.db.models import Email, GmailToken
 from app.gmail.oauth import (
     CODE_VERIFIER_COOKIE,
     STATE_COOKIE,
@@ -188,6 +188,34 @@ def google_oauth_callback(
     response.delete_cookie(STATE_COOKIE)
     response.delete_cookie(CODE_VERIFIER_COOKIE)
     return response
+
+
+@app.get("/auth/google/status", tags=["auth"])
+def google_oauth_status(
+    settings: GmailAuthSettings = Depends(get_settings),
+    session: Session = Depends(get_session),
+):
+    """Return whether Gmail is connected and the account email when available."""
+    token = session.exec(
+        select(GmailToken).order_by(GmailToken.updated_at.desc())
+    ).first()
+    if token is None:
+        return {"connected": False, "email": None}
+
+    email = token.email_address if token.email_address != "__default__" else None
+    if email is None:
+        try:
+            profile = (
+                build_service(settings, session=session)
+                .users()
+                .getProfile(userId="me")
+                .execute()
+            )
+            email = profile.get("emailAddress")
+        except Exception:
+            logger.exception("Could not resolve the connected Gmail address")
+
+    return {"connected": True, "email": email}
 
 
 @app.post("/gmail/watch")
