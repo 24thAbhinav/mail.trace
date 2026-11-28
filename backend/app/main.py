@@ -183,7 +183,8 @@ def google_oauth_callback(
     except GmailAuthError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    response = JSONResponse({"status": "authorized"})
+    frontend_url = os.getenv("FRONTEND_URL") or "http://localhost:5173"
+    response = RedirectResponse(frontend_url.rstrip("/"), status_code=303)
     response.delete_cookie(STATE_COOKIE)
     response.delete_cookie(CODE_VERIFIER_COOKIE)
     return response
