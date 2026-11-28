@@ -13,9 +13,13 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 
-# SQLAlchemy 2.0 requires postgresql:// instead of postgres://
+# Neon/Render hand out ``postgres://`` or ``postgresql://`` URLs. Normalise to
+# ``postgresql://`` and pin psycopg2 explicitly: SQLAlchemy 2.1 defaults the
+# bare ``postgresql://`` scheme to psycopg (v3), which is not installed here.
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+if DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
 
 engine = create_engine(DATABASE_URL, echo=False)
 

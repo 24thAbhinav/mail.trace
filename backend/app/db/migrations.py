@@ -26,11 +26,36 @@ def apply_migrations(engine: Engine, schema: str | None = None) -> None:
         return
 
     qualified = f'"{schema}".' if schema else ""
-    table_ref = f'{qualified}"emails"'
 
     with engine.begin() as conn:
         inspector = inspect(conn)
-        if "emails" not in inspector.get_table_names(schema=schema):
+        tables = set(inspector.get_table_names(schema=schema))
+
+        # ── gmail_tokens ─────────────────────────────────────────────────────
+        # Create the table if it was not caught by create_all (i.e. on an
+        # existing deployment that pre-dates this model).
+        if "gmail_tokens" not in tables:
+            qualified_gt = f'{qualified}"gmail_tokens"'
+            conn.execute(
+                text(
+                    f"CREATE TABLE {qualified_gt} ("
+                    "id SERIAL PRIMARY KEY, "
+                    "email_address VARCHAR NOT NULL UNIQUE, "
+                    "credentials_json TEXT NOT NULL, "
+                    "updated_at TIMESTAMPTZ NOT NULL DEFAULT now()"
+                    ")"
+                )
+            )
+            conn.execute(
+                text(
+                    f"CREATE UNIQUE INDEX ix_gmail_tokens_email_address "
+                    f"ON {qualified_gt} (email_address)"
+                )
+            )
+
+        # ── emails ───────────────────────────────────────────────────────────
+        table_ref = f'{qualified}"emails"'
+        if "emails" not in tables:
             return
 
         columns = {
@@ -82,26 +107,4 @@ def apply_migrations(engine: Engine, schema: str | None = None) -> None:
             conn.execute(
                 text(f"CREATE INDEX ix_emails_status ON {table_ref} (status)")
             )
-
-    # ── gmail_tokens ─────────────────────────────────────────────────────────
-    # Create the table if it was not caught by create_all (i.e. on an existing
-    # deployment that pre-dates this model).
-    if "gmail_tokens" not in inspector.get_table_names(schema=schema):
-        qualified_gt = f'{qualified}"gmail_tokens"'
-        conn.execute(
-            text(
-                f"CREATE TABLE {qualified_gt} ("
-                "id SERIAL PRIMARY KEY, "
-                "email_address VARCHAR NOT NULL UNIQUE, "
-                "credentials_json TEXT NOT NULL, "
-                "updated_at TIMESTAMPTZ NOT NULL DEFAULT now()"
-                ")"
-            )
-        )
-        conn.execute(
-            text(
-                f"CREATE UNIQUE INDEX ix_gmail_tokens_email_address "
-                f"ON {qualified_gt} (email_address)"
-            )
-        )
 
