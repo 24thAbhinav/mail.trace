@@ -15,7 +15,7 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
 
 api_key = os.getenv("OPENCODE_API_KEY")
 llm = ChatOpenAI(
-    model="mimo-v2.5",
+    model="mimo-v2.6-flash",
     api_key=SecretStr(api_key) if api_key else None,
     base_url="https://opencode.ai/zen/go/v1",
     default_headers={"x-opencode-session": str(uuid.uuid4())},
