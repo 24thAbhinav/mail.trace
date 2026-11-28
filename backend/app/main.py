@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -28,7 +29,7 @@ from app.gmail.oauth import (
     exchange_code,
     generate_state,
 )
-from app.gmail.service import build_service, register_watch
+from app.gmail.service import build_service, register_watch, renew_watch_if_configured
 from app.gmail.sync import (
     GmailSyncError,
     HistoryExpiredError,
@@ -38,10 +39,35 @@ from app.gmail.sync import (
 from app.services.email_processor import process_pending_emails
 
 
+# Gmail watches expire after ~7 days; renew comfortably before then.
+WATCH_RENEW_INTERVAL_SECONDS = 6 * 24 * 60 * 60
+
+
+async def _renew_watch_periodically() -> None:
+    """Re-register the Gmail watch every ~6 days while the app is running."""
+    while True:
+        await asyncio.sleep(WATCH_RENEW_INTERVAL_SECONDS)
+        await asyncio.to_thread(renew_watch_if_configured)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_db_and_tables()
-    yield
+
+    # Gmail watches expire after ~7 days. Renew on startup (Render wakes from
+    # sleep by re-running startup) and periodically while the app stays up, so
+    # push notifications never silently stop.
+    await asyncio.to_thread(renew_watch_if_configured)
+    renewal_task = asyncio.create_task(_renew_watch_periodically())
+
+    try:
+        yield
+    finally:
+        renewal_task.cancel()
+        try:
+            await renewal_task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="Job Tracker", lifespan=lifespan)

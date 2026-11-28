@@ -1,3 +1,4 @@
+import logging
 import os
 
 from googleapiclient.discovery import build
@@ -5,6 +6,8 @@ from sqlmodel import Session
 
 from app.gmail.oauth import GmailAuthSettings, get_credentials
 from app.gmail.sync import ensure_cursor
+
+logger = logging.getLogger(__name__)
 
 
 def build_service(settings: GmailAuthSettings, session: Session | None = None):
@@ -34,3 +37,32 @@ def register_watch(settings: GmailAuthSettings, session: Session) -> dict:
     session.commit()
 
     return watch_resp
+
+
+def renew_watch_if_configured() -> dict | None:
+    """Best-effort re-registration of the Gmail push watch.
+
+    Gmail watches expire after ~7 days. Called on startup and from a periodic
+    background loop so push notifications never silently stop. Returns the
+    watch response, or ``None`` if renewal was skipped (no token / not
+    configured) or failed. Never raises, so it is safe to call during startup.
+    """
+    if not os.getenv("GMAIL_PUBSUB_TOPIC"):
+        return None
+
+    try:
+        settings = GmailAuthSettings.from_env()
+    except Exception:
+        return None
+
+    # Imported here to avoid a circular import at module load time.
+    from app.db.database import engine
+
+    try:
+        with Session(engine) as session:
+            return register_watch(settings, session)
+    except Exception:
+        logger.exception(
+            "Gmail watch renewal failed; will retry on next startup/loop tick"
+        )
+        return None
