@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Award,
   Briefcase,
   CalendarClock,
   Inbox,
+  RefreshCw,
   RotateCcw,
   Search,
   TriangleAlert,
@@ -14,9 +15,11 @@ import StatusBadge, { STATUS_LABELS } from '../components/StatusBadge'
 import {
   getApplications,
   getApplicationStats,
+  getProcessingStatus,
   setApplicationClosed,
   updateApplication,
   type ApplicationFilters,
+  type ProcessingStatus,
 } from '../services/api'
 import type { Application, ApplicationStats, ApplicationStatus } from '../types'
 import { formatDateTime } from '../utils/format'
@@ -78,6 +81,11 @@ export default function ApplicationsPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [pendingId, setPendingId] = useState<number | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [processingStatus, setProcessingStatus] =
+    useState<ProcessingStatus | null>(null)
+  const [processingStatusError, setProcessingStatusError] = useState(false)
+  const [processingReloadKey, setProcessingReloadKey] = useState(0)
+  const processingWasActive = useRef(false)
 
   const loadStats = useCallback(async () => {
     try {
@@ -90,6 +98,34 @@ export default function ApplicationsPage() {
   useEffect(() => {
     loadStats()
   }, [loadStats])
+
+  useEffect(() => {
+    let active = true
+
+    const pollProcessingStatus = async () => {
+      try {
+        const nextStatus = await getProcessingStatus()
+        if (!active) return
+
+        if (processingWasActive.current && !nextStatus.processing) {
+          setReloadKey((key) => key + 1)
+        }
+        processingWasActive.current = nextStatus.processing
+        setProcessingStatus(nextStatus)
+        setProcessingStatusError(false)
+      } catch {
+        if (active) setProcessingStatusError(true)
+      }
+    }
+
+    void pollProcessingStatus()
+    const interval = window.setInterval(pollProcessingStatus, 3000)
+
+    return () => {
+      active = false
+      window.clearInterval(interval)
+    }
+  }, [processingReloadKey])
 
   useEffect(() => {
     let active = true
@@ -183,6 +219,18 @@ export default function ApplicationsPage() {
   const offers = stats?.by_status['OFFER'] ?? 0
 
   const isFiltered = search.trim().length > 0 || filter !== 'ALL'
+  const hasProcessingActivity = Boolean(
+    processingStatus &&
+      (processingStatus.processing || processingStatus.pending_count > 0),
+  )
+  const currentProcessingDetail = processingStatus?.current
+    ? [
+        processingStatus.current.subject,
+        processingStatus.current.sender_email,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null
 
   return (
     <div className="page">
@@ -193,6 +241,55 @@ export default function ApplicationsPage() {
           Every application your inbox agent has tracked, newest activity first.
         </p>
       </header>
+
+      {processingStatusError ? (
+        <div className="processing-strip processing-strip-error" role="status">
+          <span className="processing-strip-icon" aria-hidden>
+            <TriangleAlert size={15} />
+          </span>
+          <span className="processing-strip-copy">
+            <span className="processing-strip-title">
+              Processing status unavailable
+            </span>
+            <span className="processing-strip-detail">
+              The dashboard will keep working, but live activity is unavailable.
+            </span>
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setProcessingReloadKey((key) => key + 1)}
+          >
+            Retry
+          </button>
+        </div>
+      ) : (
+        processingStatus &&
+        hasProcessingActivity && (
+          <div className="processing-strip" role="status" aria-live="polite">
+            <span className="processing-strip-icon" aria-hidden>
+              <RefreshCw size={15} />
+            </span>
+            <span className="processing-strip-copy">
+              <span className="processing-strip-title">
+                {processingStatus.processing
+                  ? `Processing ${processingStatus.processing_count} email${
+                      processingStatus.processing_count === 1 ? '' : 's'
+                    }`
+                  : 'Emails queued'}
+              </span>
+              <span className="processing-strip-detail">
+                {currentProcessingDetail ?? 'Waiting to be processed'}
+              </span>
+            </span>
+            {processingStatus.pending_count > 0 && (
+              <span className="processing-strip-queue">
+                {processingStatus.pending_count} queued
+              </span>
+            )}
+          </div>
+        )
+      )}
 
       <section className="stats">
         <div className="stat-card">

@@ -13,12 +13,13 @@ from contextlib import asynccontextmanager
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.api.applications import router as applications_router
 from app.db import database
 from app.db.database import create_db_and_tables, get_session
-from app.db.models import Email, GmailToken
+from app.db.models import Email, EmailStatus, GmailToken
 from app.gmail.oauth import (
     CODE_VERIFIER_COOKIE,
     STATE_COOKIE,
@@ -216,6 +217,40 @@ def google_oauth_status(
             logger.exception("Could not resolve the connected Gmail address")
 
     return {"connected": True, "email": email}
+
+
+@app.get("/processing/status", tags=["processing"])
+def processing_status(session: Session = Depends(get_session)):
+    """Return the current email-processing activity for the dashboard."""
+    processing_count = session.exec(
+        select(func.count())
+        .select_from(Email)
+        .where(Email.status == EmailStatus.PROCESSING)
+    ).one()
+    pending_count = session.exec(
+        select(func.count())
+        .select_from(Email)
+        .where(Email.status == EmailStatus.PENDING)
+    ).one()
+    current = session.exec(
+        select(Email)
+        .where(Email.status == EmailStatus.PROCESSING)
+        .order_by(Email.updated_at.desc())
+    ).first()
+
+    return {
+        "processing": processing_count > 0,
+        "processing_count": processing_count,
+        "pending_count": pending_count,
+        "current": (
+            {
+                "subject": current.subject,
+                "sender_email": current.sender_email,
+            }
+            if current
+            else None
+        ),
+    }
 
 
 @app.post("/gmail/watch")

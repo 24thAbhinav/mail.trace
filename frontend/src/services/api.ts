@@ -35,6 +35,21 @@ export async function getApplicationStats(): Promise<ApplicationStats> {
   return data
 }
 
+export interface ProcessingStatus {
+  processing: boolean
+  processing_count: number
+  pending_count: number
+  current: {
+    subject: string | null
+    sender_email: string | null
+  } | null
+}
+
+export async function getProcessingStatus(): Promise<ProcessingStatus> {
+  const { data } = await api.get<ProcessingStatus>('/processing/status')
+  return data
+}
+
 export async function getApplications(
   filters: ApplicationFilters = {},
 ): Promise<ApplicationListResponse> {

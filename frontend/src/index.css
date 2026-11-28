@@ -287,6 +287,57 @@ button {
   text-wrap: pretty;
 }
 
+.processing-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.processing-strip-error {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.processing-strip-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+
+.processing-strip-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.processing-strip-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.processing-strip-detail {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.processing-strip-queue {
+  flex: none;
+  color: var(--text-muted);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── Stats ─────────────────────────────────────────────────────────────── */
 
 .stats {
